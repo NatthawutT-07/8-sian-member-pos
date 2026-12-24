@@ -1,5 +1,9 @@
 # 8 เซียน — Member Club
 
+POS V2 0.1.6: [วิธีใช้งานและอัปเดต backend/frontend/APK](pos-v2/UPDATE-AND-USAGE.md)
+
+เตรียมหน้าบ้าน POS ใหม่ใน `pos-v2/` และ `pos-v3/` โดยใช้ backend เดียวและแยกโมดูล POS1/POS2/POS3 ดูโครงสร้างและคำสั่งเริ่มพัฒนาที่ [คู่มือ POS รุ่นใหม่](docs/POS-VERSIONS.md)
+
 เริ่มแก้ไขโค้ดได้จาก [คู่มือผู้พัฒนาและโครงสร้างโปรเจกต์](docs/DEVELOPMENT.md) พร้อมตารางระบุว่าแต่ละงานต้องแก้ไฟล์ไหน
 
 เว็บสมัครและเข้าสู่ระบบสมาชิกด้วย LINE พร้อมรองรับบัญชีเบอร์โทรและรหัสผ่านเดิม React + Vite / Node.js Express / PostgreSQL + Prisma ไม่ใช้ SMS ดูขั้นตอนตั้งค่าและ deploy ที่ [คู่มือ LINE Login](docs/LINE-LOGIN.md)

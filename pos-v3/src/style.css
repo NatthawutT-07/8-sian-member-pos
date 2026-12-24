@@ -1,0 +1,35 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #f3f4f6;
+  background: #111827;
+}
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+}
+main {
+  width: min(38rem, calc(100% - 4rem));
+  padding: 2rem;
+}
+h1 {
+  font-size: clamp(2rem, 7vw, 4rem);
+  margin: 0;
+}
+p {
+  line-height: 1.8;
+}
+button {
+  padding: 0.8rem 1.2rem;
+  border: 0;
+  border-radius: 0.5rem;
+  font: inherit;
+  cursor: pointer;
+  background: #fbbf24;
+  color: #111827;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}

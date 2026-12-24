@@ -4,6 +4,8 @@
 
 ## แผนผังและจุดแก้ไข
 
+- [POS รุ่นใหม่: pos-v2 / pos-v3 และ backend แยกตามรุ่น](POS-VERSIONS.md)
+
 - [Frontend: หน้าเว็บ ฟอร์ม สมาชิก และแอดมิน](../frontend/docs/STRUCTURE.md)
 - [Backend: API การยืนยันตัวตน คูปอง และฐานข้อมูล](../backend/docs/STRUCTURE.md)
 - [POS: แผนระบบคิดเงินและอุปกรณ์](../pos/README.md)
