@@ -36,6 +36,13 @@ app.whenReady().then(async () => {
       throw e;
     }
   };
+  win.webContents.on('dom-ready', () => {
+    win.webContents
+      .executeJavaScript(
+        'window.__qaPrintCalls = []; window.print = () => { window.__qaPrintCalls.push(document.querySelector(".p2-receipt")?.dataset.documentType); }; void 0;',
+      )
+      .catch(() => {});
+  });
   const wait = async (condition) => {
     for (let i = 0; i < 150; i++) {
       if (await js(`Boolean(${condition})`)) return;
@@ -46,7 +53,7 @@ app.whenReady().then(async () => {
   const fill = async (selector, value) =>
     js(`{
     const el = document.querySelector(${JSON.stringify(selector)});
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, ${JSON.stringify(value)});
+    Object.getOwnPropertyDescriptor(el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype, 'value').set.call(el, ${JSON.stringify(value)});
     el.dispatchEvent(new Event('input', { bubbles: true }));
   }`);
   const clickText = async (selector, text) =>
@@ -97,12 +104,58 @@ app.whenReady().then(async () => {
       'Array.from(document.querySelectorAll(".p2-catalog-row")).some(el=>el.textContent.includes("ยำหมึกสด"))',
     );
     await screenshot('management');
+    await clickText('.p2-manage-switcher button', 'หมวดหมู่');
+    await wait('document.querySelector("#p2-category-name")');
+    await fill('#p2-category-name', 'ทดสอบหมวด');
+    await js('document.querySelector("#p2-category-name").closest("form").requestSubmit()');
+    await wait(
+      'document.querySelector("#p2-category-name").value === "" && !document.querySelector("fieldset").disabled',
+    );
+    await js(
+      'Array.from(document.querySelectorAll(".p2-catalog-row")).find(el => el.textContent.includes("ทดสอบหมวด")).querySelector("button").click()',
+    );
+    await fill('#p2-category-name', 'ทดสอบหมวดใหม่');
+    await js('document.querySelector("#p2-category-name").closest("form").requestSubmit()');
+    await wait(
+      'document.querySelector("#p2-category-name").value === "" && !document.querySelector("fieldset").disabled',
+    );
+    await screenshot('management-categories');
+    await clickText('.p2-manage-switcher button', 'รายการเมนู');
+    await js(
+      'Array.from(document.querySelectorAll(".p2-catalog-row")).find(el => el.textContent.includes("ยำหมึกสด")).querySelector("button").click()',
+    );
+    await wait('document.querySelector("#p2-item-category")');
+    await js(
+      '{ const select = document.querySelector("#p2-item-category"); select.value = Array.from(select.options).find(option => option.textContent.includes("ทดสอบหมวดใหม่")).value; select.dispatchEvent(new Event("change", { bubbles: true })); void 0; }',
+    );
+    await js(`(async () => {
+      const canvas = document.createElement('canvas'); canvas.width = 1600; canvas.height = 1200;
+      const ctx = canvas.getContext('2d'); ctx.fillStyle = '#ead4a9'; ctx.fillRect(0, 0, 1600, 1200);
+      ctx.fillStyle = '#ae4a28'; ctx.beginPath(); ctx.arc(800, 600, 420, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff9eb'; ctx.beginPath(); ctx.arc(800, 600, 300, 0, Math.PI * 2); ctx.fill();
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+      const transfer = new DataTransfer(); transfer.items.add(new File([blob], 'menu-photo.png', { type: 'image/png' }));
+      const input = document.querySelector('#p2-menu-image'); input.files = transfer.files; input.dispatchEvent(new Event('change', { bubbles: true })); return true;
+    })()`);
+    await wait(
+      'document.querySelector(".p2-menu-image-preview img")?.naturalWidth === 1200 && !document.querySelector("fieldset").disabled',
+    );
+    await screenshot('management-photo-preview');
+    await js('document.querySelector("#p2-item-category").closest("form").requestSubmit()');
+    await wait(
+      `document.querySelector('input[maxlength="100"]').value === '' && !document.querySelector('fieldset').disabled`,
+    );
     await win.loadURL(`${uiOrigin}/pos-v2/counter`);
     await wait('document.querySelectorAll(".p2-menu-card").length === 2');
     await fill('input[placeholder="เช่น A01"]', 'UI02');
     for (let i = 0; i < 3; i++)
       await js(`document.querySelector('button[aria-label="เพิ่ม หมูกระทะ"]').click()`);
     await clickText('.p2-menu-section .p2-tabs button', 'เมนูรอง');
+    await clickText('.p2-category-tabs button', 'หมูกระทะ');
+    await wait('document.querySelectorAll(".p2-menu-card").length === 1');
+    await js(`document.querySelector('button[aria-label="เพิ่ม ตะแกรงย่าง"]').click()`);
+    await screenshot('counter-free-category');
+    await clickText('.p2-category-tabs button', 'ทั้งหมด');
     await wait(`document.querySelector('button[aria-label="เพิ่ม ยำกุ้งสด"]')`);
     await js(`document.querySelector('button[aria-label="เพิ่ม ยำกุ้งสด"]').click()`);
     await fill('input[placeholder="เช่น ไม่เผ็ด / แยกน้ำยำ"]', 'ไม่เผ็ด');
@@ -112,19 +165,25 @@ app.whenReady().then(async () => {
     );
     assert.ok((await js('document.querySelector(".p2-bill-panel").innerText')).includes('597.00'));
     await screenshot('counter-bill');
-    await clickText('.p2-bill-panel button', 'พิมพ์ใบเสร็จ');
     await wait('document.querySelector(".p2-receipt img")');
+    await wait('window.__qaPrintCalls?.length === 1');
+    assert.equal(await js('window.__qaPrintCalls[0]'), 'ENTRY');
     const receipt = await js('document.querySelector(".p2-receipt").innerText');
     assert.ok(receipt.includes('หมูกระทะ'));
     assert.ok(receipt.includes('597.00'));
-    assert.ok(receipt.includes('ยำกุ้งสด'));
-    assert.ok(receipt.includes('656.00'));
+    assert.ok(!receipt.includes('เลขที่บิล'));
+    assert.ok(!receipt.includes('ยำกุ้งสด'));
+    assert.ok(!receipt.includes('656.00'));
+    assert.ok(
+      !receipt.includes('ตะแกรงย่าง'),
+      'Free included items must not appear on the payable receipt',
+    );
     assert.ok(!receipt.includes('ยอดแพ็กเกจ'));
     assert.ok(!receipt.includes('เมนูรอง'));
     assert.ok(receipt.includes('จำนวน : 3 ท่าน'));
     assert.ok(receipt.includes('ชื่อพนักงาน : 8SIAN'));
     assert.ok(receipt.includes('พิมพ์ :'));
-    assert.ok(receipt.includes('ยอดชำระ'));
+    assert.ok(receipt.includes('ค่าแพ็กเกจ'));
     assert.equal(
       await js('document.querySelector(".p2-receipt").firstElementChild.className'),
       'p2-receipt-qr',
@@ -138,6 +197,16 @@ app.whenReady().then(async () => {
     const customerUrl = await js('document.querySelector(".p2-link").href');
     await win.loadURL(customerUrl);
     await wait('document.querySelectorAll(".p2-menu-card").length >= 3');
+    await wait(
+      'Array.from(document.querySelectorAll(".p2-menu-card")).find(el => el.querySelector("h3").textContent.includes("ยำหมึกสด"))?.querySelector("img.p2-menu-photo")?.naturalWidth === 1200',
+    );
+    assert.equal(
+      await js('document.querySelectorAll(".p2-menu-card .p2-menu-photo-empty").length > 0'),
+      true,
+    );
+    await clickText('.p2-category-tabs button', 'หมูกระทะ');
+    await js(`document.querySelector('button[aria-label="เพิ่ม ตะแกรงย่าง"]').click()`);
+    await clickText('.p2-category-tabs button', 'ทั้งหมด');
     await js(`document.querySelector('button[aria-label="เพิ่ม ยำหมึกสด"]').click()`);
     await js(
       'document.querySelector(".p2-customer-basket form")?.requestSubmit() || document.querySelector("form.p2-customer-basket").requestSubmit()',
@@ -292,12 +361,24 @@ app.whenReady().then(async () => {
       true,
     );
     await fill('#p2-transfer-amount', '300.00');
-    assert.equal(await js('document.querySelector("#p2-cash-received").value'), '415.00');
+    assert.equal(await js('document.querySelector("#p2-cash-received").value'), '');
     await fill('#p2-cash-received', '500.00');
     assert.ok((await js('document.querySelector(".p2-change").textContent')).includes('85.00'));
     await screenshot('payment-mixed');
     await js(`document.querySelector('button[form="p2-counter-payment"]').click()`);
     await wait('document.querySelector(".p2-notice")?.textContent.includes("ปิดบิลแล้ว")');
+    await wait(
+      'window.__qaPrintCalls?.length === 1 && document.querySelector(".p2-receipt")?.dataset.documentType === "RECEIPT"',
+    );
+    const paidReceipt = await js('document.querySelector(".p2-receipt").innerText');
+    assert.ok(
+      paidReceipt.includes('715.00') &&
+        paidReceipt.includes('85.00') &&
+        paidReceipt.includes('ยำหมึกสด'),
+    );
+    assert.ok(paidReceipt.includes('สาขาติวานนท์') && paidReceipt.includes('0923363626'));
+    assert.ok(!paidReceipt.includes('เลขที่บิล'));
+    assert.equal(await js('!!document.querySelector(".p2-receipt-qr")'), false);
     await screenshot('paid-bill');
     await win.loadURL(customerUrl);
     await wait('document.querySelector(".p2-alert")?.textContent.includes("ปิดบิลแล้ว")');
@@ -440,6 +521,16 @@ app.whenReady().then(async () => {
     console.log(
       'PASS UI: same-domain management, counter 3 guests, kitchen add-ons, unified receipt/PDF, customer ordering, mobile width, kitchen completion, payment and closed QR.',
     );
+    await require('./check-bill-corrections-ui.cjs')({
+      win,
+      uiOrigin,
+      fixture,
+      wait,
+      js,
+      fill,
+      clickText,
+      screenshot,
+    });
     console.log('Screenshots: .tmp/pos2-ui/');
     win.destroy();
     app.exit(0);

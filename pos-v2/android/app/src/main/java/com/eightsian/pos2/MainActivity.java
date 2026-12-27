@@ -23,7 +23,6 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        WebView.enableSlowWholeDocumentDraw();
         FrameLayout root = new FrameLayout(this);
         setContentView(root);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
@@ -128,12 +127,16 @@ public final class MainActivity extends Activity {
         if (!test) {
             if (!billId.matches("[a-fA-F0-9-]{36}")) throw new Exception("รหัสบิลไม่ถูกต้อง");
             JSONObject bill = api.checked("bills/" + billId, "GET", null).getJSONObject("bill");
+            String mode = input.optString("mode", bill.getString("status").equals("OPEN") ? "ENTRY" : "RECEIPT");
+            if (!(mode.equals("ENTRY") || mode.equals("RECEIPT"))) throw new Exception("ประเภทใบพิมพ์ไม่ถูกต้อง");
+            if (mode.equals("ENTRY") != bill.getString("status").equals("OPEN")) throw new Exception("สถานะบิลเปลี่ยนไป กรุณาตรวจสอบก่อนพิมพ์");
             data.put("bill", bill);
+            data.put("mode", mode);
         }
         // Record before any printer bytes. No retry of a possibly completed physical print.
         String key = input.getString("key");
         if (!key.matches("[a-fA-F0-9-]{36}")) throw new Exception("รหัสงานพิมพ์ไม่ถูกต้อง");
-        JSONObject claim = new JSONObject().put("key", key).put("kind", test ? "TEST" : "BILL");
+        JSONObject claim = new JSONObject().put("key", key).put("kind", test ? "TEST" : data.getString("mode"));
         if (!test) claim.put("billId", billId);
         JSONObject acknowledged = api.checked("hardware/prints", "POST", claim);
         if (acknowledged.optBoolean("replayed")) throw new Exception("งานนี้เคยถูกส่งแล้ว ตรวจเครื่องพิมพ์ก่อนพิมพ์ใหม่");

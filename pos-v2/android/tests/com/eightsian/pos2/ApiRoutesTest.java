@@ -8,7 +8,9 @@ public class ApiRoutesTest {
             {"GET", "bills?status=PAID"},
             {"GET", "bills?status=OPEN"}, {"GET", "bills/" + id}, {"POST", "bills"},
             {"POST", "bills/" + id + "/items"}, {"POST", "bills/" + id + "/pay"},
+            {"POST", "bills/" + id + "/change-requests"},
             {"GET", "kitchen"}, {"PATCH", "kitchen/" + id},
+            {"GET", "kitchen/reasons"}, {"POST", "kitchen/" + id + "/cancel"},
             {"POST", "hardware/prints"}, {"PATCH", "hardware/prints/" + id}
         };
         for (String[] request : valid) if (!ApiRoutes.allowed(request[1], request[0])) throw new AssertionError(request[1]);
@@ -18,6 +20,8 @@ public class ApiRoutesTest {
             {"POST", "me"}, {"GET", "hardware/prints"}, {"GET", "%2e%2e/pos"},
             {"GET", "bills/" + id + "#other"}, {"GET", "bills?status=ALL"}, {"POST", "order/token/items"},
             {"POST", "catalog"}, {"PUT", "catalog/" + id}
+            , {"POST", "cancellation-reasons"}, {"GET", "cancellations"}, {"DELETE", "kitchen/" + id}
+            , {"POST", "bill-changes/" + id + "/resolve"}, {"PUT", "bills/" + id}
         };
         for (String[] request : invalid) if (ApiRoutes.allowed(request[1], request[0])) throw new AssertionError(request[1]);
         System.out.println("PASS: native API supports POS2 routes only, rejects other versions, arbitrary URLs and unsupported methods");

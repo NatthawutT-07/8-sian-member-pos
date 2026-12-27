@@ -24,7 +24,14 @@ for (const match of html.matchAll(/(?:src|href)="(\.\/assets\/[^\"]+)"/g)) {
 }
 const print = await read('android/app/src/main/assets/web/android/print/index.html');
 assert.match(print, /\.\.\/\.\.\/assets\//);
-assert.match(await read('android/print/print.js'), /kind === 'MAIN'/);
+assert.match(
+  await fs.readFile(path.join(root, '../frontend/src/features/pos2/receipt-document.js'), 'utf8'),
+  /kind === 'MAIN'/,
+);
+assert.match(
+  await read('android/app/src/main/java/com/eightsian/pos2/ThermalPage.java'),
+  /WIDTH = 576/,
+);
 assert.match(await read('android/print/print.js'), /สแกนเพื่อสั่งอาหาร/);
 console.log(
   'PASS: packaged Android assets, isolated app/API/session, asset-only bridge, HTTPS and unified receipt',

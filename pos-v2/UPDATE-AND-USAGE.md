@@ -1,4 +1,6 @@
-# POS V2: ใช้งานและอัปเดต 0.1.6
+# POS V2: ใช้งานและอัปเดต 0.1.11
+
+รุ่นใหม่: [ปุ่มตัวเลขรับเงินและยกเลิกจากครัวพร้อมเหตุผล](RELEASE-0.1.11.md) · [ขั้นตอนขอแอดมินแก้จำนวนคน](RELEASE-0.1.10.md)
 
 โปรเจกต์แยก Git เป็น 3 repository ต้องอัปเดตให้ครบ:
 
@@ -12,6 +14,6 @@
 - [อัปเดต backend บน Droplet/PM2 พร้อม migration และ Nginx SSE](https://github.com/NatthawutT-07/8-sian-member-backend/blob/main/docs/POS2-UPDATE.md)
 - [ติดตั้งแอป Huawei/Android และตั้งเครื่องพิมพ์](ANDROID-HUAWEI.md)
 
-ลำดับอัปเดต: สำรองฐานข้อมูล server → pull/backend install + generate + migrate → restart PM2 → ตรวจ API → deploy frontend → ติดตั้ง APK 0.1.6 → ทดสอบหนึ่งรอบตั้งแต่เปิดโต๊ะถึงชำระเงิน
+ลำดับอัปเดต: สำรองฐานข้อมูล server → pull/backend install + generate + migrate → restart PM2 → ตรวจ API → deploy frontend → ติดตั้ง APK 0.1.11 → ทดสอบหนึ่งรอบตั้งแต่เปิดโต๊ะถึงชำระเงิน
 
-APK build output อยู่ release/8-Sian-POS-V2-Android-0.1.6.apk บนเครื่อง build และถูก ignore จาก Git เช่นเดียวกับ local-data ที่เก็บ signing key ต้องใช้ key เดิมในการสร้างอัปเดต ไม่ commit key, .env หรือฐานข้อมูล
+APK build output อยู่ release/8-Sian-POS-V2-Android-0.1.11.apk บนเครื่อง build และถูก ignore จาก Git เช่นเดียวกับ local-data ที่เก็บ signing key ต้องใช้ key เดิมในการสร้างอัปเดต ไม่ commit key, .env หรือฐานข้อมูล

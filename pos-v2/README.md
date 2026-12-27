@@ -1,5 +1,13 @@
 # POS V2 — เคาน์เตอร์และหน้าร้าน
 
+## ยกเลิกจากหน้าครัว
+
+กด **ยกเลิกบิล / รายการ** ในคิวครัว แล้วเลือกบิลย่อยนี้ เฉพาะรายการอาหาร หรือบิลโต๊ะทั้งหมด พร้อมเลือกเหตุผลลัด เช่น **ของหมด** หรือพิมพ์เหตุผล ก่อนยืนยัน ระบบหักยอดอาหารที่ยกเลิกออกจากยอดชำระ ส่วนออเดอร์ QR ที่ยังไม่เข้ายอดบิลจะไม่ถูกหักซ้ำ ยกเลิกทั้งโต๊ะจะรวมแพ็กเกจและทุกคิว พร้อมคืนโต๊ะให้เปิดบิลใหม่ได้ ใช้ได้กับบิลที่ยังไม่ชำระและคิวรอทำ/กำลังทำ
+
+แอดมินเข้า **จัดการ POS V2 → ยกเลิกจากครัว / เหตุผลลัด** เพื่ออ่านประวัติ เหตุผล ผู้ยกเลิก เวลา รายการ และยอดก่อน–หลัง หรือเพิ่มและเปิด/ปิดปุ่มเหตุผลลัด
+
+ก่อนเปิดใช้ต้อง deploy migration `202612260004_pos2_kitchen_cancellations` และอัปเดต backend/frontend พร้อมกัน โดยรัน `npm.cmd run migrate -w backend` และ `npm.cmd run generate -w backend` ในขั้นตอน deploy แล้ว restart backend แอป Android ต้อง build รุ่นใหม่เพื่อรองรับเส้นทาง API การยกเลิก
+
 มีแอปติดตั้ง Huawei/Android แยกจากรุ่นแรกแล้ว ดู [คู่มือติดตั้ง APK และเครื่องพิมพ์ Bluetooth](ANDROID-HUAWEI.md) และ build ด้วย `npm.cmd run build:pos-v2:android` จาก root
 
 POS2 ใช้ backend server เดียวกับระบบสมาชิก มีเมนู บิล คิวครัว และ session ของตัวเองใน `backend/src/pos2` และตาราง `Pos2*` ส่วนบัญชีพนักงานใช้ `PosUser` ร่วมกับ POS1
@@ -45,7 +53,7 @@ npm.cmd run dev:frontend
 - แพ็กเกจหลักคิดตามจำนวนคน เช่น หมูกระทะ 3 × 199 = 597 บาท
 - เมนูรองส่งครัวได้ทั้งตอนเปิดโต๊ะและภายหลัง รวมถึงจากเว็บลูกค้า
 - ตั้งราคาเมนูรองเป็น 0 สำหรับรายการรวมในแพ็กเกจ หรือกำหนดราคาจริง เช่น ยำกุ้งสด 59 บาท
-- ช่องบิลและใบพิมพ์รวมรายการอาหารที่ลงบิลแล้วทั้งหมด พร้อมยอดชำระรวม ไม่แยกเมนูหลัก/รอง
+- ช่องบิลและใบพิมพ์รวมแพ็กเกจหลักและเมนูรองที่มีราคา โดยไม่แสดงเมนูฟรี พร้อมยอดชำระรวม ไม่แยกเมนูหลัก/รอง
 - ออเดอร์ใหม่จาก QR แสดงรออาหารและยังไม่เพิ่มยอด ครัวกดเสร็จจึงลงรายการในบิลพร้อมยอด ออเดอร์จากเคาน์เตอร์ลงบิลตามเดิม
 - ราคาของรายการบันทึกเป็น snapshot ตอนสั่ง การแก้ราคาภายหลังไม่เปลี่ยนบิลเก่า รายการที่เพิ่มภายหลังใช้ราคาปัจจุบัน
 - ก่อนรับเงินต้องจัดเตรียมงานครัวที่ค้างให้เสร็จ รับเงินสดหรือโอนโดยพนักงานยืนยันยอดเข้าจริง เงินโอนต้องตรงยอด
@@ -104,3 +112,9 @@ POS 0.1.4 โหลดรายการโต๊ะครั้งแรกแ�
 SSE รุ่นนี้ใช้ backend process เดียว หาก deploy หลาย instance ต้องเพิ่ม shared event broker ก่อนใช้งานแบบหลาย instance และ reverse proxy ต้องไม่ buffer เส้นทาง `/api/pos2/order/:token/events`
 
 Kitchen 0.1.6: fixed-height queue rows on the left and a selected order on the right; filter ALL / NEW / PREPARING. The action stays visible for long orders. Each kitchen order has a permanent queue number (continues across days). Deploy backend migration `202612240002_pos2_kitchen_queue` first.
+
+Add-on categories (0.1.7): migration `202612250001_pos2_addon_categories` adds FREE/PAID groups. Included pork add-ons require the pork main package; server validates staff and customer orders. Free add-ons remain in order/kitchen history but are omitted from payable bill lines and both web/native receipts. Add or edit groups in /pos-v2/manage. Existing bill and kitchen snapshots are preserved.
+
+Printing 0.1.8: opening commits trigger one automatic ENTRY print (QR + MAIN packages only); successful checkout triggers one RECEIPT print (paid lines, tender and change). Browser calls its print dialog; Android sends directly to the selected BLE printer. Native Canvas/StaticLayout renders at 576 physical dots with integer-dot QR modules. Print attempt keys prevent automatic duplicates; failed printing never rolls back a committed bill or payment. Requires migration `202612250002_pos2_print_documents`.
+
+Menu photos: Admins can upload/replace/remove Add-on photos in /pos-v2/manage. Customer QR cards display lazy-loaded 4:3 photos. Uses existing PostgreSQL and migration `202612260001_pos2_menu_images`; deploy frontend/backend and the image-upload Nginx location documented in the backend update guide. No APK update is required for this web-only feature.

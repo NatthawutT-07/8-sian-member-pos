@@ -1,85 +1,74 @@
 package com.eightsian.pos2;
 
-import android.graphics.*;
-import android.view.*;
 import android.webkit.*;
 import android.widget.FrameLayout;
-import java.io.ByteArrayOutputStream;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.json.JSONObject;
 
+/** The asset WebView supplies trusted receipt data/QR modules only. All printer
+ * pixels are painted natively at 576 dots, independent of tablet screen density. */
 final class ReceiptRenderer {
     private final MainActivity activity;
     private final FrameLayout root;
+    private final AtomicInteger sequence = new AtomicInteger();
     private WebView view;
-    private CompletableFuture<String> result;
+    private boolean ready;
+    private JSONObject input;
+    private volatile int activeToken;
+    private volatile CompletableFuture<String> result;
+
     ReceiptRenderer(MainActivity activity, FrameLayout root) { this.activity = activity; this.root = root; }
-    String render(JSONObject input) throws Exception {
+
+    String render(JSONObject data) throws Exception {
         CompletableFuture<String> job = new CompletableFuture<>();
-        result = job;
+        int token = sequence.incrementAndGet();
+        activeToken = token; result = job;
         activity.runOnUiThread(() -> {
-            destroy();
+            input = data;
+            if (view != null && ready) { prepare(token, data); return; }
             view = new WebView(activity);
             activity.configure(view);
-            view.setInitialScale(100);
-            view.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
-            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(576, 1000);
+            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(1, 1);
             params.leftMargin = -4000;
             root.addView(view, params);
             view.addJavascriptInterface(new Object() {
-                @JavascriptInterface public void ready(int height) { activity.runOnUiThread(() -> capture(height, job)); }
-                @JavascriptInterface public void failed(String error) { job.completeExceptionally(new Exception(error)); }
+                @JavascriptInterface public void prepared(int replyToken, String document) {
+                    CompletableFuture<String> target = result;
+                    if (replyToken == activeToken && target != null) target.complete(document);
+                }
+                @JavascriptInterface public void failed(int replyToken, String error) {
+                    CompletableFuture<String> target = result;
+                    if (replyToken == activeToken && target != null) target.completeExceptionally(new Exception(error));
+                }
             }, "NativeRender");
-            // Preserve the same asset-only resource interception while detecting document load.
             view.setWebChromeClient(new WebChromeClient() {
-                private boolean started;
                 @Override public void onProgressChanged(WebView w, int progress) {
-                    if (progress == 100 && !started) {
-                        started = true;
-                        w.evaluateJavascript("Promise.resolve(window.preparePrint(" + input.toString() + ")).then(h=>NativeRender.ready(h)).catch(e=>NativeRender.failed(String(e)))", null);
-                    }
+                    if (progress == 100 && !ready) { ready = true; prepare(activeToken, input); }
                 }
             });
             view.loadUrl(MainActivity.LOCAL + "web/android/print/index.html");
         });
-        try { return job.get(40, TimeUnit.SECONDS); }
-        finally { activity.runOnUiThread(this::destroy); }
-    }
-    private void capture(int height, CompletableFuture<String> job) {
         try {
-            if (height < 1 || height > 24000) throw new Exception("ใบเสร็จยาวเกินกำหนด");
-            view.measure(View.MeasureSpec.makeMeasureSpec(576, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
-            view.layout(0, 0, 576, height);
-            // Let WebView finish layout before drawing Thai glyphs into printer-width strips.
-            view.postDelayed(() -> {
-                try {
-                    ByteArrayOutputStream output = new ByteArrayOutputStream();
-                    output.write(new byte[]{27, 64, 27, 97, 0});
-                    for (int top = 0; top < height; top += 128) {
-                        int rows = Math.min(128, height - top);
-                        Bitmap bitmap = Bitmap.createBitmap(576, rows, Bitmap.Config.ARGB_8888);
-                        Canvas canvas = new Canvas(bitmap);
-                        canvas.drawColor(Color.WHITE);
-                        canvas.translate(0, -top);
-                        view.draw(canvas);
-                        byte[] pixels = new byte[72 * rows];
-                        int[] colors = new int[576 * rows];
-                        bitmap.getPixels(colors, 0, 576, 0, 0, 576, rows);
-                        for (int y = 0; y < rows; y++) for (int x = 0; x < 576; x++) {
-                            int color = colors[y * 576 + x];
-                            int gray = (Color.red(color) * 299 + Color.green(color) * 587 + Color.blue(color) * 114) / 1000;
-                            // Match desktop: retain light glyph edges; solid barcode geometry stays unchanged.
-                            if (gray < 200) pixels[y * 72 + x / 8] |= (byte) (128 >> (x % 8));
-                        }
-                        RasterBands.write(output, pixels, rows);
-                        bitmap.recycle();
-                    }
-                    job.complete(android.util.Base64.encodeToString(output.toByteArray(), android.util.Base64.NO_WRAP));
-                } catch (Exception error) { job.completeExceptionally(error); }
-            }, 200);
-        } catch (Exception error) { job.completeExceptionally(error); }
+            JSONObject document = new JSONObject(job.get(40, TimeUnit.SECONDS));
+            byte[] bytes = ThermalPage.render(activity, document);
+            return android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP);
+        } catch (Exception error) {
+            activity.runOnUiThread(this::destroy);
+            throw error;
+        } finally { if (result == job) result = null; }
     }
+
+    private void prepare(int token, JSONObject data) {
+        String script = "(()=>{let tries=0;const run=()=>{if(typeof window.prepareRasterDocument!=='function'){if(++tries<200)return setTimeout(run,20);return NativeRender.failed(" + token + ",'Receipt module unavailable');}Promise.resolve().then(()=>window.prepareRasterDocument(" + data.toString() + ")).then(d=>NativeRender.prepared(" + token + ",JSON.stringify(d))).catch(e=>NativeRender.failed(" + token + ",String(e)));};run();})()";
+        view.evaluateJavascript(script, null);
+    }
+
     void destroy() {
+        activeToken = sequence.incrementAndGet();
+        CompletableFuture<String> target = result;
+        if (target != null && !target.isDone()) target.completeExceptionally(new Exception("Print renderer closed"));
+        ready = false;
         if (view != null) { root.removeView(view); view.removeJavascriptInterface("NativeRender"); view.destroy(); view = null; }
     }
 }

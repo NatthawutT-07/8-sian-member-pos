@@ -1,6 +1,6 @@
 # 8 เซียน — Member Club
 
-POS V2 0.1.6: [วิธีใช้งานและอัปเดต backend/frontend/APK](pos-v2/UPDATE-AND-USAGE.md)
+POS V2 0.1.11: [วิธีใช้งานและอัปเดต backend/frontend/APK](pos-v2/UPDATE-AND-USAGE.md) · [รับเงินบนหน้าจอและยกเลิกจากครัว](pos-v2/RELEASE-0.1.11.md)
 
 เตรียมหน้าบ้าน POS ใหม่ใน `pos-v2/` และ `pos-v3/` โดยใช้ backend เดียวและแยกโมดูล POS1/POS2/POS3 ดูโครงสร้างและคำสั่งเริ่มพัฒนาที่ [คู่มือ POS รุ่นใหม่](docs/POS-VERSIONS.md)
 
