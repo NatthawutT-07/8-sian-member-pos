@@ -12,14 +12,19 @@ app.whenReady().then(async () => {
     status: 'NEW', bill: { tableLabel: '3', version: 2 }, createdAt: now,
     items: [{ name: 'ยำกุ้ง', quantity: 2 }, { name: 'ข้าว', quantity: 1 }], note: '' };
   let tickets = [ticket];
+  const regularItems = ticket.items;
+  ticket.items = Array.from({ length: 20 }, (_, i) => ({ name: `อาหารทดสอบ ${i + 1}`, quantity: i % 3 + 1 }));
+  tickets = Array.from({ length: 20 }, (_, i) => ({ ...ticket, id: i === 0 ? ticket.id : `20000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`, queueNumber: i + 1 }));
   let reasons = [{ id: 'reason-1', name: 'ของหมด', active: true }];
   let cancellation;
   let requests = 0;
+  let mutations = 0;
   const server = await createServer({
     configFile: false, root: path.resolve(__dirname, '..'), plugins: [react(), {
       name: 'cancellation-test-api', configureServer(server) {
         server.middlewares.use(async (req, res, next) => {
           if (!req.url.startsWith('/api/')) return next();
+          if (req.method !== 'GET') mutations++;
           let text = '';
           for await (const chunk of req) text += chunk;
           const body = text ? JSON.parse(text) : null;
@@ -47,7 +52,7 @@ app.whenReady().then(async () => {
           res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(result));
         });
       },
-    }], server: { host: '127.0.0.1', port: 0, fs: { allow: [path.resolve(__dirname, '../..')] } },
+    }], server: { host: '127.0.0.1', port: 43831, strictPort: true, fs: { allow: [path.resolve(__dirname, '../..')] } },
   });
   const win = new BrowserWindow({ show: false, width: 1280, height: 800,
     webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: false } });
@@ -63,6 +68,44 @@ app.whenReady().then(async () => {
   try {
     await server.listen();
     const origin = `http://127.0.0.1:${server.httpServer.address().port}`;
+    await win.loadURL(`${origin}/pos-v2/kitchen`);
+    await wait(`document.querySelector('.p2-kitchen-cancel')`);
+    await js(`localStorage.removeItem('pos2-kitchen-checklist')`);
+    await win.loadURL(`${origin}/pos-v2/kitchen`);
+    await wait(`document.querySelector('.p2-kitchen-food-check')`);
+    assert.equal(await js(`document.querySelectorAll('.p2-kitchen-row').length`), 20);
+    assert.equal(await js(`document.querySelectorAll('.p2-kitchen-foods li').length`), 20);
+    await js(`document.querySelector('.p2-kitchen-food-check').click()`);
+    assert.equal(await js(`document.querySelector('.p2-kitchen-food-check').getAttribute('aria-pressed')`), 'true');
+    assert.equal(await js(`getComputedStyle(document.querySelector('.p2-kitchen-food-name')).textDecorationLine`), 'line-through');
+    await js(`document.querySelectorAll('.p2-kitchen-row')[1].click()`);
+    assert.equal(await js(`document.querySelector('.p2-kitchen-food-check').getAttribute('aria-pressed')`), 'false');
+    await js(`document.querySelectorAll('.p2-kitchen-row')[0].click()`);
+    assert.equal(await js(`document.querySelector('.p2-kitchen-food-check').getAttribute('aria-pressed')`), 'true');
+    await win.loadURL(`${origin}/pos-v2/kitchen`);
+    await wait(`document.querySelector('.p2-kitchen-food-check')`);
+    assert.equal(await js(`document.querySelector('.p2-kitchen-food-check').getAttribute('aria-pressed')`), 'true', 'check survives refresh');
+    await js(`document.querySelector('.p2-kitchen-food-check').click()`);
+    assert.equal(await js(`document.querySelector('.p2-kitchen-food-check').getAttribute('aria-pressed')`), 'false');
+    assert.equal(mutations, 0, 'local checks must not write to any API');
+    assert.equal(tickets[0].status, 'NEW');
+    for (const width of [1920, 1280, 800]) {
+      win.setContentSize(width, 900);
+      await new Promise(resolve => setTimeout(resolve, 100));
+      assert.equal(await js(`document.querySelector('.p2-kitchen-row').getBoundingClientRect().height <= 86`), true);
+      assert.equal(await js(`document.querySelector('.p2-kitchen-foods li').getBoundingClientRect().height <= 42`), true);
+      assert.equal(await js(`getComputedStyle(document.querySelector('.p2-kitchen-foods li')).fontSize`), '16px');
+      assert.equal(await js(`(() => {
+        const pane = document.querySelector('.p2-kitchen-detail-scroll'); pane.scrollTop = pane.scrollHeight;
+        return document.querySelector('.p2-kitchen-foods li:last-child').getBoundingClientRect().bottom <= pane.getBoundingClientRect().bottom;
+      })()`), true, 'all 20 foods remain reachable by scrolling');
+    }
+    await fs.mkdir(path.resolve(__dirname, '../../.tmp/kitchen-cancellation-ui'), { recursive: true });
+    win.setContentSize(1280, 900);
+    await js(`document.querySelector('.p2-kitchen-detail-scroll').scrollTop = 0`);
+    await fs.writeFile(path.resolve(__dirname, '../../.tmp/kitchen-cancellation-ui/compact-20-orders.png'), (await win.webContents.capturePage()).toPNG());
+    ticket.items = regularItems;
+    tickets = [ticket];
     await win.loadURL(`${origin}/pos-v2/kitchen`);
     await wait(`document.querySelector('.p2-kitchen-cancel')`);
     await click('ยกเลิกบิล / รายการ');

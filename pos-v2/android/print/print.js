@@ -1,4 +1,4 @@
-import QRCode from 'qrcode';
+import { orderQr } from './qr-layout.js';
 import { receiptDocument, shop } from '../../../frontend/src/features/pos2/receipt-document.js';
 
 const text = (tag, value, className = '') => {
@@ -20,12 +20,7 @@ window.prepareRasterDocument = ({ bill, test, mode }) => {
   if (mode && mode !== doc.mode) throw new Error('สถานะบิลเปลี่ยนไป กรุณาตรวจสอบก่อนพิมพ์');
   if (doc.mode === 'ENTRY') {
     const url = `${import.meta.env.VITE_POS2_PUBLIC_URL}/pos-v2/order/${bill.orderToken}`;
-    const matrix = QRCode.create(url, { errorCorrectionLevel: 'M' }).modules;
-    doc.qr = {
-      size: matrix.size,
-      bits: Array.from(matrix.data).join(''),
-      unit: Math.floor(336 / (matrix.size + 8)),
-    };
+    doc.qr = orderQr(url);
   }
   return doc;
 };

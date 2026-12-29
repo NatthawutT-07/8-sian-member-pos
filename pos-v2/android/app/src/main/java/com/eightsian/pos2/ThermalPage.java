@@ -27,6 +27,10 @@ final class ThermalPage {
         TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         paint.setColor(Color.BLACK); paint.setTextSize(size);
         paint.setTypeface(Typeface.create(bold ? "sans-serif" : "sans-serif-medium", bold ? Typeface.BOLD : Typeface.NORMAL));
+        // Thicken text only; leave QR modules and their quiet zone pixel-exact.
+        paint.setFakeBoldText(true);
+        paint.setStyle(Paint.Style.FILL_AND_STROKE);
+        paint.setStrokeWidth(0.35f);
         paint.setTextLocale(Locale.forLanguageTag("th-TH"));
         return StaticLayout.Builder.obtain(value, 0, value.length(), paint, width)
             .setAlignment(alignment).setIncludePad(true)
@@ -76,15 +80,17 @@ final class ThermalPage {
         if (!url.startsWith(MainActivity.LOCAL + "web/assets/")) throw new IllegalArgumentException("Invalid logo asset");
         String path = Uri.parse(url).getPath().substring("/assets/".length());
         if (path.contains("..") || !path.matches("[a-zA-Z0-9_./-]+")) throw new IllegalArgumentException("Invalid logo path");
-        BitmapFactory.Options options = new BitmapFactory.Options(); options.inScaled = false; options.inSampleSize = 8;
+        BitmapFactory.Options options = new BitmapFactory.Options(); options.inScaled = false; options.inSampleSize = 4;
         final Bitmap image;
         try (java.io.InputStream stream = context.getAssets().open(path)) { image = BitmapFactory.decodeStream(stream, null, options); }
         if (image == null) throw new IllegalArgumentException("Logo unavailable");
         image.setDensity(Bitmap.DENSITY_NONE); images.add(image);
-        final int top = y; final Rect target = new Rect((WIDTH - 96) / 2, top, (WIDTH + 96) / 2, top + 90);
+        final int logoWidth = 256;
+        final int logoHeight = Math.max(1, Math.round(logoWidth * (float) image.getHeight() / image.getWidth()));
+        final int top = y; final Rect target = new Rect((WIDTH - logoWidth) / 2, top, (WIDTH + logoWidth) / 2, top + logoHeight);
         final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
-        commands.add(new Draw(top, top + 90, canvas -> canvas.drawBitmap(image, null, target, paint)));
-        y += 94;
+        commands.add(new Draw(top, top + logoHeight, canvas -> canvas.drawBitmap(image, null, target, paint)));
+        y += logoHeight + 8;
     }
     private void document(Context context, JSONObject doc) throws Exception {
         String mode = doc.getString("mode");
@@ -138,7 +144,7 @@ final class ThermalPage {
                 for (int row = 0; row < rows; row++) for (int col = 0; col < WIDTH; col++) {
                     int color = colors[row * WIDTH + col];
                     int gray = (Color.red(color) * 299 + Color.green(color) * 587 + Color.blue(color) * 114) / 1000;
-                    if (gray < 200) pixels[row * 72 + col / 8] |= (byte) (128 >> (col % 8));
+                    if (gray < 220) pixels[row * 72 + col / 8] |= (byte) (128 >> (col % 8));
                 }
                 RasterBands.write(output, pixels, rows);
             }

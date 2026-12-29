@@ -1,8 +1,8 @@
-# POS V2 สำหรับ Huawei / Android — 0.1.11
+# POS V2 สำหรับ Huawei / Android — 0.1.15
 
-ไฟล์ติดตั้ง: `release/8-Sian-POS-V2-Android-0.1.11.apk`
+ไฟล์ติดตั้ง: `release/8-Sian-POS-V2-Android-0.1.15.apk`
 
-รุ่นนี้เพิ่มปุ่มตัวเลขรับเงินและการยกเลิกจากครัวพร้อมเหตุผลลัด/ประวัติหลังบ้าน รวมถึงคำขอให้ Admin แก้จำนวนคน ต้องอัปเดต backend/frontend คู่กัน ดู [ขั้นตอนใช้งานและ migration](RELEASE-0.1.11.md)
+รุ่นนี้รวมหน้าลูกค้าแบบ Nav ล่างและ popup ยืนยันอาหาร ครัวแบบกระชับพร้อมเช็กรายการเฉพาะเครื่อง การป้องกันสแปม และการพิมพ์ที่ปรับแล้ว ดู [รายละเอียดรุ่นนี้](RELEASE-0.1.15.md) และ [ขั้นตอน migration สำหรับกะขาย](RELEASE-0.1.12.md)
 
 ชื่อแอป **8 เซียน POS V2**, application ID `com.eightsian.pos2` ติดตั้งคู่กับ POS รุ่นแรกได้ ไม่ติดตั้งทับและไม่ใช้ข้อมูลเครื่องพิมพ์หรือ session ร่วมกัน
 
@@ -73,7 +73,7 @@ npm.cmd run test:pos2
 npm.cmd run build:pos-v2:android
 ```
 
-ผล build อยู่ที่ `pos-v2/release/8-Sian-POS-V2-Android-0.1.11.apk` ใช้ signing key ของ POS2 เองที่ `pos-v2/local-data/android-signing` และต้องสำรองโฟลเดอร์นี้อย่างเป็นส่วนตัว รุ่นถัดไปต้องใช้ key เดิมและเพิ่ม versionCode/versionName ก่อนแจกอัปเดต ไม่ใช้ key ของ POS รุ่นแรก ติดตั้ง 0.1.11 ทับ POS V2 รุ่นก่อนหน้าได้
+ผล build อยู่ที่ `pos-v2/release/8-Sian-POS-V2-Android-0.1.15.apk` ใช้ signing key ของ POS2 เองที่ `pos-v2/local-data/android-signing` และต้องสำรองโฟลเดอร์นี้อย่างเป็นส่วนตัว รุ่นถัดไปต้องใช้ key เดิมและเพิ่ม versionCode/versionName ก่อนแจกอัปเดต ไม่ใช้ key ของ POS รุ่นแรก ติดตั้ง 0.1.15 ทับ POS V2 รุ่นก่อนหน้าได้
 
 หากต้องเปลี่ยน domain ลูกค้า ตั้ง `POS2_PUBLIC_ORIGIN=https://<frontend-domain>` ก่อน prepare/build ส่วน backend domain กำหนดใน `android/app/src/main/java/com/eightsian/pos2/PosApi.java` แล้ว build ใหม่
 
