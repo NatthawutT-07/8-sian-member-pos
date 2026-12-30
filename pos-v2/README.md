@@ -74,6 +74,18 @@ Backend อนุญาต origin สมาชิกเดิม (`FRONTEND_ORIG
 
 ## ตรวจสอบ
 
+ตรวจความพร้อมฐานข้อมูลด้วย `http://localhost:3001/api/pos2/health` (หรือผ่าน proxy ที่ port 5174) ต้องได้ HTTP 200 และ `status: ready` หากตาราง/คอลัมน์ยังไม่ครบจะได้ HTTP 503 พร้อม `POS2_SCHEMA_NOT_READY` ส่วน `/api/pos2/status` ใช้ตรวจว่าโมดูลทำงานอยู่เท่านั้น ไม่ตรวจฐานข้อมูล
+
+หาก `/shift` หรือ `/bills` ล้มเหลวเพราะฐานข้อมูลยังไม่ครบ ให้รันจาก repository root:
+
+```powershell
+npm.cmd run migrate -w backend
+npm.cmd run generate -w backend
+# restart backend แล้วตรวจ /api/pos2/health อีกครั้ง
+```
+
+ต้องรันทั้งสองคำสั่งสำเร็จก่อนเปิดใช้งาน รุ่นกะขายต้องมี migration `202612280001_pos2_shifts` ด้วย ห้ามใช้ `prisma migrate reset` กับฐานข้อมูลร้าน
+
 ```powershell
 npm.cmd test
 npm.cmd run test:pos2
