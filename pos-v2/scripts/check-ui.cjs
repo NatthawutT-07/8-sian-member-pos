@@ -27,9 +27,23 @@ app.whenReady().then(async () => {
   win.webContents.on('console-message', (_event, level, message) => {
     if (level === 3 && !/401|Failed to load resource/.test(message)) errors.push(message);
   });
+  let target = win;
+  async function withAdminWindow(work) {
+    const admin = new BrowserWindow({
+      show: false, width: 1280, height: 800,
+      webPreferences: { session: win.webContents.session, backgroundThrottling: false },
+    });
+    target = admin;
+    try {
+      await work(admin);
+    } finally {
+      target = win;
+      admin.destroy();
+    }
+  }
   const js = async (code) => {
     try {
-      return await win.webContents.executeJavaScript(code);
+      return await target.webContents.executeJavaScript(code);
     } catch (e) {
       console.error('Renderer evaluation failed:', code);
       console.error(errors);
@@ -61,11 +75,11 @@ app.whenReady().then(async () => {
       `Array.from(document.querySelectorAll(${JSON.stringify(selector)})).find(el => el.textContent.includes(${JSON.stringify(text)})).click()`,
     );
   const screenshot = async (name) => {
-    await win.webContents.capturePage(undefined, { stayHidden: true });
+    await target.webContents.capturePage(undefined, { stayHidden: true });
     await new Promise((resolve) => setTimeout(resolve, 180));
     fs.writeFileSync(
       path.join(output, name + '.png'),
-      (await win.webContents.capturePage(undefined, { stayHidden: true })).toPNG(),
+      (await target.webContents.capturePage(undefined, { stayHidden: true })).toPNG(),
     );
   };
   try {
@@ -523,6 +537,7 @@ app.whenReady().then(async () => {
     );
     await require('./check-bill-corrections-ui.cjs')({
       win,
+      withAdminWindow,
       uiOrigin,
       fixture,
       wait,

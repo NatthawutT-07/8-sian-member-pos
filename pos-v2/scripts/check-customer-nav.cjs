@@ -19,13 +19,17 @@ app.whenReady().then(async () => {
           res.end(await vite.transformIndexHtml('/__customer-test', `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script>
             const item = { id:'food', itemId:'food', name:'Test food', active:true, kind:'ADDON', priceSatang:5900, quantity:1 };
             window.fixture = { bill:{tableLabel:'2', version:0, items:[{itemId:'main', name:'Package', kind:'MAIN', priceSatang:19900, quantity:1}], packageSatang:19900, addonSatang:0, totalSatang:19900}, catalog:[item, {...item,id:'food2',itemId:'food2',name:'Second food'}], tickets:[] };
+            window.fixture.catalog.push({
+              ...item, id:'included', itemId:'included', name:'Included dish', priceSatang:0,
+              category:{ id:'package', name:'Included dishes', active:true, billingMode:'FREE', sortOrder:10002 }
+            });
             window.EventSource = class { addEventListener(type, fn) { window.changed = fn; } close() {} };
             window.fetch = async (url, options={}) => {
               if (!options.method || options.method === 'GET') window.reads = (window.reads || 0) + 1;
               if (options.method === 'POST') {
                 window.posts = (window.posts || 0) + 1;
                 window.sent = JSON.parse(options.body);
-                window.fixture.tickets = [{id:'ticket', status:'NEW', createdAt:new Date().toISOString(), items:[item]}];
+                window.fixture.tickets = [{id:'ticket', status:'NEW', createdAt:new Date().toISOString(), items:window.fixture.catalog}];
               }
               return new Response(JSON.stringify(window.fixture), {status:200, headers:{'Content-Type':'application/json'}});
             };
@@ -75,6 +79,8 @@ app.whenReady().then(async () => {
       return action.top > 0 && Math.abs(action.bottom - nav.top) < 2;
     })()`),true, 'confirm bar remains above bottom navigation');
     for (let i=0;i<9;i++) await js('document.querySelector(".p2-stepper button:first-child").click()');
+    await js(`document.querySelector('[aria-label="เพิ่ม Second food"]').click()`);
+    await js(`document.querySelector('[aria-label="เพิ่ม Included dish"]').click()`);
     assert.equal(await js('!!document.querySelector(".p2-customer-basket")'),false);
     await js('document.querySelector(".p2-customer-checkout button").click()');
     await wait('document.querySelector(".p2-customer-review[open]")');
@@ -86,26 +92,30 @@ app.whenReady().then(async () => {
     })()`),true, 'confirmation popup fits the mobile viewport');
     assert.equal(await js('!!window.sent'),false, 'first click only reviews the order');
     assert.ok((await js('document.querySelector(".p2-customer-basket").innerText')).includes('Test food'));
+    assert.deepEqual(await js(`Array.from(document.querySelectorAll('.p2-customer-basket .p2-line span'),
+      el => el.firstChild.textContent)`), ['Included dish', 'Test food', 'Second food']);
+    assert.equal(await js(`document.querySelector('.p2-customer-checkout-total strong').textContent`), '฿118.00');
     await js('document.querySelector(".p2-customer-basket .p2-secondary").click()');
     assert.equal(await js('document.querySelector(".p2-stepper output").textContent'),'1');
     await js('document.querySelector(".p2-customer-checkout button").click()');
     assert.equal(await js('!!window.sent'),false);
-    await js(`{
-      const input=document.querySelector('.p2-customer-basket input');
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'No chili');
-      input.dispatchEvent(new Event('input',{bubbles:true}));
-    }`);
+    assert.equal(await js(`document.querySelector('.p2-customer-basket').innerText.includes('หมายเหตุถึงครัว')`), false);
+    assert.equal(await js(`document.querySelector('.p2-customer-basket input, .p2-customer-basket textarea') !== null`), false);
     await js('for(let i=0;i<20;i++) document.querySelector(".p2-customer-review button[type=submit]")?.click()');
     await wait('document.querySelector(".p2-history-item") && !document.querySelector("#p2-customer-orders").hidden');
     assert.equal(await js('window.posts'),1, 'rapid confirm clicks send one order');
     assert.equal(await js('!!document.querySelector(".p2-customer-review")'),false);
     assert.equal(await js('document.body.style.overflow'),'');
-    assert.equal(await js('window.sent.items[0].quantity'),1);
-    assert.equal(await js('window.sent.note'),'No chili');
-    await js('window.fixture.tickets[0].status="DONE"; window.fixture.bill.items.push(window.fixture.catalog[0]); window.fixture.bill.addonSatang=5900; window.fixture.bill.totalSatang=25800; window.changed()');
+    assert.deepEqual(await js('window.sent.items'), [
+      { itemId: 'food', quantity: 1 },
+      { itemId: 'food2', quantity: 1 },
+      { itemId: 'included', quantity: 1 },
+    ]);
+    assert.equal(await js('"note" in window.sent'), false);
+    await js('window.fixture.tickets[0].status="DONE"; window.fixture.bill.items.push(...window.fixture.catalog); window.fixture.bill.addonSatang=11800; window.fixture.bill.totalSatang=31700; window.changed()');
     await wait('document.querySelector(".p2-status.done")');
     await js('document.querySelector(".p2-customer-nav button:last-child").click()');
-    assert.ok((await js('document.querySelector("#p2-customer-payment").innerText')).includes('258.00'));
+    assert.ok((await js('document.querySelector("#p2-customer-payment").innerText')).includes('317.00'));
     await js('document.querySelector(".p2-customer-nav button:first-child").click()');
     assert.equal(await js('document.querySelector("#p2-customer-menu").innerText.includes("Package")'),false);
     for (const width of [320,365,390,820]) {

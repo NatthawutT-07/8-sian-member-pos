@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 app.disableHardwareAcceleration();
+app.on('window-all-closed', () => {}); // Let the test finish server cleanup and report its exit code.
 app.setPath('userData', path.resolve(__dirname, '../../.tmp/kitchen-cancellation-ui-profile'));
 app.whenReady().then(async () => {
   const { createServer } = await import('vite');
@@ -13,9 +14,16 @@ app.whenReady().then(async () => {
     items: [{ name: 'ยำกุ้ง', quantity: 2 }, { name: 'ข้าว', quantity: 1 }], note: '' };
   let tickets = [ticket];
   const regularItems = ticket.items;
-  ticket.items = Array.from({ length: 20 }, (_, i) => ({ name: `อาหารทดสอบ ${i + 1}`, quantity: i % 3 + 1 }));
+  ticket.items = Array.from({ length: 20 }, (_, i) => ({
+    name: `อาหารทดสอบ ${i + 1}`,
+    quantity: i % 3 + 1,
+    priceSatang: i % 2 === 0 ? 0 : 12345,
+  }));
   tickets = Array.from({ length: 20 }, (_, i) => ({ ...ticket, id: i === 0 ? ticket.id : `20000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`, queueNumber: i + 1 }));
   let reasons = [{ id: 'reason-1', name: 'ของหมด', active: true }];
+  tickets[0].items[0].itemId = 'shrimp';
+  tickets[1].items = [{ ...ticket.items[0], itemId: 'rice' }];
+  const imageUrls = { shrimp: '/api/pos2/menu-images/shrimp/v1', rice: '/api/pos2/menu-images/rice/v2' };
   let cancellation;
   let requests = 0;
   let mutations = 0;
@@ -30,7 +38,12 @@ app.whenReady().then(async () => {
           const body = text ? JSON.parse(text) : null;
           let result;
           if (req.url === '/api/pos2/me') result = { user: { role: 'CHEF', displayName: 'ครัวทดสอบ' } };
-          else if (req.url === '/api/pos2/kitchen') result = { tickets };
+          else if (req.url === '/api/pos2/kitchen') result = { tickets, imageUrls };
+          else if (Object.values(imageUrls).includes(req.url)) {
+            res.setHeader('Content-Type', 'image/png');
+            res.end(await fs.readFile(path.resolve(__dirname, '../../frontend/src/features/pos2/assets/receipt-logo.png')));
+            return;
+          }
           else if (req.url === '/api/pos2/kitchen/reasons') result = { reasons: reasons.filter(r => r.active) };
           else if (req.url.endsWith('/cancel')) {
             cancellation = body; requests++; tickets = []; result = {};
@@ -52,7 +65,7 @@ app.whenReady().then(async () => {
           res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(result));
         });
       },
-    }], server: { host: '127.0.0.1', port: 43831, strictPort: true, fs: { allow: [path.resolve(__dirname, '../..')] } },
+    }], server: { host: '127.0.0.1', port: 43831, fs: { allow: [path.resolve(__dirname, '../..')] } },
   });
   const win = new BrowserWindow({ show: false, width: 1280, height: 800,
     webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: false } });
@@ -75,10 +88,25 @@ app.whenReady().then(async () => {
     await wait(`document.querySelector('.p2-kitchen-food-check')`);
     assert.equal(await js(`document.querySelectorAll('.p2-kitchen-row').length`), 20);
     assert.equal(await js(`document.querySelectorAll('.p2-kitchen-foods li').length`), 20);
+    const groups = await js(`Array.from(document.querySelectorAll('.p2-kitchen-columns section'),
+      section => Array.from(section.querySelectorAll('.p2-kitchen-food-name'), el => el.textContent))`);
+    assert.deepEqual(groups[0], ticket.items.filter(item => !item.priceSatang).map(item => item.name));
+    assert.deepEqual(groups[1], ticket.items.filter(item => item.priceSatang).map(item => item.name));
+    assert.deepEqual(await js(`Array.from(document.querySelectorAll('.p2-kitchen-columns h3'), el => el.textContent)`),
+      ['แพ็กเกจหมูกระทะ', 'Add-on']);
+    assert.equal(await js(`/ฟรี|เสียเงิน|฿|บาท|12345|123[.]45/.test(document.body.innerText)`), false);
+    await wait(`document.querySelector('.p2-food-thumbnail img')?.src.endsWith('/shrimp/v1')`);
+    assert.equal(await js(`document.querySelectorAll('.p2-food-thumbnail').length`), 1);
+    await js(`document.querySelector('.p2-food-thumbnail').click()`);
+    await wait(`document.querySelector('.p2-food-preview[open] img')?.naturalWidth > 0`);
+    await js(`document.querySelector('.p2-food-preview button').click()`);
     await js(`document.querySelector('.p2-kitchen-food-check').click()`);
     assert.equal(await js(`document.querySelector('.p2-kitchen-food-check').getAttribute('aria-pressed')`), 'true');
     assert.equal(await js(`getComputedStyle(document.querySelector('.p2-kitchen-food-name')).textDecorationLine`), 'line-through');
     await js(`document.querySelectorAll('.p2-kitchen-row')[1].click()`);
+    await wait(`document.querySelector('.p2-food-thumbnail img')?.src.endsWith('/rice/v2')`);
+    assert.equal(await js(`document.querySelector('.p2-kitchen-columns section:last-child p').textContent`), 'ไม่มีรายการ');
+    console.log('PASS kitchen photos: menu matching, missing photos, preview and queue switch.');
     assert.equal(await js(`document.querySelector('.p2-kitchen-food-check').getAttribute('aria-pressed')`), 'false');
     await js(`document.querySelectorAll('.p2-kitchen-row')[0].click()`);
     assert.equal(await js(`document.querySelector('.p2-kitchen-food-check').getAttribute('aria-pressed')`), 'true');
@@ -92,8 +120,14 @@ app.whenReady().then(async () => {
     for (const width of [1920, 1280, 800]) {
       win.setContentSize(width, 900);
       await new Promise(resolve => setTimeout(resolve, 100));
+      assert.equal(await js(`(() => {
+        const [left, right] = document.querySelectorAll('.p2-kitchen-columns section');
+        return left.offsetWidth === right.offsetWidth && left.offsetLeft < right.offsetLeft
+          && left.scrollWidth <= left.clientWidth && right.scrollWidth <= right.clientWidth;
+      })()`), true, 'equal kitchen columns at ' + width);
       assert.equal(await js(`document.querySelector('.p2-kitchen-row').getBoundingClientRect().height <= 86`), true);
-      assert.equal(await js(`document.querySelector('.p2-kitchen-foods li').getBoundingClientRect().height <= 42`), true);
+      const rowHeight = await js(`document.querySelector('.p2-kitchen-foods li').getBoundingClientRect().height`);
+      assert.ok(rowHeight <= 42, `Food row height ${rowHeight} at width ${width}`);
       assert.equal(await js(`getComputedStyle(document.querySelector('.p2-kitchen-foods li')).fontSize`), '16px');
       assert.equal(await js(`(() => {
         const pane = document.querySelector('.p2-kitchen-detail-scroll'); pane.scrollTop = pane.scrollHeight;

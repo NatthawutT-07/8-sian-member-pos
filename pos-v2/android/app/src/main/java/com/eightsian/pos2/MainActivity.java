@@ -52,6 +52,11 @@ public final class MainActivity extends Activity {
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView w, WebResourceRequest request) {
                 String url = request.getUrl().toString();
+                if (!request.isForMainFrame() && "GET".equals(request.getMethod())
+                        && url.startsWith(PosApi.ORIGIN + "/api/pos2/menu-images/")
+                        && request.getUrl().getPath().matches("/api/pos2/menu-images/[a-fA-F0-9-]{36}/[a-fA-F0-9-]{36}")) {
+                    return null;
+                }
                 if (!url.startsWith(LOCAL)) return emptyResponse();
                 String file = Uri.decode(url.substring(LOCAL.length()).split("[?#]", 2)[0]);
                 if (!file.matches("[a-zA-Z0-9_./-]+") || file.contains("..")) return emptyResponse();
@@ -59,7 +64,7 @@ public final class MainActivity extends Activity {
                     String mime = file.endsWith(".js") ? "application/javascript" : file.endsWith(".css") ? "text/css" : file.endsWith(".html") ? "text/html" : "application/octet-stream";
                     WebResourceResponse response = new WebResourceResponse(mime, "UTF-8", getAssets().open(file));
                     java.util.Map<String, String> headers = new java.util.HashMap<>();
-                    headers.put("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'");
+                    headers.put("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: " + PosApi.ORIGIN + "/api/pos2/menu-images/; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'");
                     headers.put("X-Content-Type-Options", "nosniff"); response.setResponseHeaders(headers);
                     return response;
                 } catch (Exception ignored) { return emptyResponse(); }

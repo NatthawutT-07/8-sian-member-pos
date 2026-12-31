@@ -3,6 +3,7 @@ const { randomUUID } = require('node:crypto');
 
 module.exports = async function checkBillCorrections({
   win,
+  withAdminWindow,
   uiOrigin,
   fixture,
   wait,
@@ -21,10 +22,10 @@ module.exports = async function checkBillCorrections({
       note: '',
     })
   ).bill;
-  async function counter(paid = false) {
+  async function counter() {
     await win.loadURL(`${uiOrigin}/pos-v2/counter`);
     await wait('document.querySelector(".p2-table-list")');
-    if (paid) await clickText('.p2-tables .p2-tabs button', 'ชำระแล้ว');
+    assert.equal(await js('!!document.querySelector(".p2-tables .p2-tabs")'), false);
     await wait(
       'Array.from(document.querySelectorAll(".p2-table-card")).some(el=>el.textContent.includes("UIADMIN8"))',
     );
@@ -39,8 +40,8 @@ module.exports = async function checkBillCorrections({
     await clickText('.p2-bill-scroll button', 'ส่งคำขอ');
     await wait('document.querySelector(".p2-bill-scroll").innerText.includes("รอแก้ไขบิล")');
   }
-  async function correct(quantity, refund = false) {
-    await win.loadURL(`${uiOrigin}/pos-v2/manage`);
+  async function correct(admin, quantity, refund = false) {
+    await admin.loadURL(`${uiOrigin}/pos-v2/manage`);
     await wait('document.querySelector(".p2-manage-switcher")');
     await clickText('.p2-manage-switcher button', 'คำขอแก้ไขบิล');
     await wait(
@@ -73,7 +74,7 @@ module.exports = async function checkBillCorrections({
   await clickText('.p2-pay', 'รับชำระ');
   await wait('document.body.innerText.includes("รอแอดมินแก้ไขบิลก่อนรับชำระ")');
   assert.equal(await js('!!document.querySelector(".p2-payment")'), false);
-  await correct(7);
+  await correct(win, 7);
   await counter();
   assert.ok((await js('document.querySelector(".p2-bill-panel").innerText')).includes('1,393.00'));
   const fixed = (await fixture(`/api/pos2/bills/${opened.id}`)).bill;
@@ -83,10 +84,14 @@ module.exports = async function checkBillCorrections({
     method: 'TRANSFER',
     receivedSatang: fixed.totalSatang,
   });
-  await counter(true);
+  await js('document.querySelector(".p2-refresh").click()');
+  await wait('document.querySelector(".p2-bill-panel .p2-badge")?.innerText.includes("ชำระแล้ว")');
+  await wait('!document.querySelector(".p2-table-list").innerText.includes("UIADMIN8")');
   await request('Refund one guest after payment');
-  await correct(6, true);
-  await counter(true);
+  // Keep the current receipt open while the admin confirms the refund.
+  await withAdminWindow(admin => correct(admin, 6, true));
+  await js('document.querySelector(".p2-refresh").click()');
+  await wait('document.querySelector(".p2-bill-panel").innerText.includes("1,194.00")');
   await clickText('.p2-bill-tools button', 'พิมพ์ใบเสร็จ');
   await wait('document.querySelector(".p2-receipt")');
   const receipt = await js('document.querySelector(".p2-receipt").innerText');
